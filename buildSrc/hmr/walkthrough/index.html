@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inside Tuta’s HMR — an interactive walkthrough</title>
+  <style>
+    :root { color-scheme: light; --bg:#f6f5f0; --surface:#fffefa; --ink:#202e2b; --muted:#566762; --line:#c9d2ca; --accent:#14694f; --soft:#e1eee5; --accent-ink:#fff; --code:#202e2b; --code-ink:#ecf3ed; --warn:#8a4616; --warn-bg:#fff0df; --error:#9d3449; --error-bg:#ffedf0; --focus:#176bcb; --shadow:0 2px 3px #20392b09,0 12px 32px #20392b08; }
+    @media(prefers-color-scheme:dark) { :root:not([data-theme="light"]) { color-scheme:dark; --bg:#18221f; --surface:#202e29; --ink:#eaf0e9; --muted:#afc2b5; --line:#445b4d; --accent:#9fdfba; --soft:#2a4939; --accent-ink:#10291c; --code:#101b16; --code-ink:#e4f1e7; --warn:#ffc38b; --warn-bg:#463224; --error:#ffafbd; --error-bg:#452b32; --focus:#9ac7ff; --shadow:none; } }
+    :root[data-theme="dark"] { color-scheme:dark; --bg:#18221f; --surface:#202e29; --ink:#eaf0e9; --muted:#afc2b5; --line:#445b4d; --accent:#9fdfba; --soft:#2a4939; --accent-ink:#10291c; --code:#101b16; --code-ink:#e4f1e7; --warn:#ffc38b; --warn-bg:#463224; --error:#ffafbd; --error-bg:#452b32; --focus:#9ac7ff; --shadow:none; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    button,input,textarea,select { font:inherit; }
+    button,a,input,textarea,select,summary { -webkit-tap-highlight-color:transparent; }
+    :focus-visible { outline:3px solid var(--focus); outline-offset:4px; }
+    a { color:var(--accent); text-underline-offset:4px; }
+    button { cursor:pointer; }
+    button:disabled { cursor:default; opacity:.5; }
+    button,.button { min-height:44px; padding:9px 15px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:var(--ink); font-weight:600; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+    button:hover,.button:hover { background:var(--soft); }
+    button.primary,.button.primary,button[aria-pressed="true"] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+    .skip { position:fixed; top:8px; left:8px; transform:translateY(-180%); z-index:10; }
+    .skip:focus { transform:translateY(0); }
+    .topbar { max-width:1250px; margin:auto; padding:26px 32px 20px; display:flex; align-items:center; justify-content:space-between; gap:20px; border-bottom:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:14px; }
+    .brand-mark { background:var(--accent); color:var(--accent-ink); border-radius:8px; width:42px; height:42px; display:grid; place-items:center; font:600 20px ui-monospace,monospace; }
+    h1 { font-size:18px; line-height:1.3; margin:0; font-weight:650; }
+    .meta { color:var(--muted); font-size:13px; margin-top:3px; }
+    .layout { display:grid; grid-template-columns:224px minmax(0,1fr); gap:40px; max-width:1250px; margin:auto; padding:36px 32px 60px; }
+    aside { min-width:0; }
+    .contents { position:sticky; top:24px; }
+    .eyebrow { color:var(--accent); font-size:12px; letter-spacing:.12em; text-transform:uppercase; font-weight:700; }
+    nav { display:grid; gap:5px; margin:14px 0 22px; }
+    nav a { display:flex; align-items:center; gap:12px; padding:10px 12px; min-height:44px; text-decoration:none; border-radius:8px; color:var(--muted); font-size:14px; }
+    nav a span { font:12px ui-monospace,monospace; color:var(--muted); }
+    nav a:hover { background:var(--surface); color:var(--ink); }
+    nav a[aria-current] { background:var(--soft); color:var(--ink); font-weight:650; }
+    nav a[aria-current] span { color:var(--accent); }
+    .nav-note { font-size:13px; color:var(--muted); border-top:1px solid var(--line); padding-top:17px; }
+    main { min-width:0; }
+    .chapter { scroll-margin-top:24px; }
+    .chapter[hidden] { display:none; }
+    h2 { font-size:32px; line-height:1.17; letter-spacing:-.035em; margin:12px 0 18px; text-wrap:balance; font-weight:650; }
+    .hero-title { font-size:48px; max-width:660px; }
+    h3 { font-size:19px; line-height:1.3; letter-spacing:-.01em; margin:28px 0 12px; }
+    h4 { font-size:16px; margin:0 0 8px; }
+    p { margin:0 0 16px; max-width:76ch; }
+    .lead { font-size:19px; line-height:1.6; color:var(--muted); max-width:66ch; }
+    .small { font-size:13px; color:var(--muted); }
+    strong { font-weight:650; }
+    code { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.88em; overflow-wrap:anywhere; }
+    pre { margin:0; padding:22px; background:var(--code); color:var(--code-ink); border-radius:10px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; font-size:14px; }
+    pre code { font-size:inherit; }
+    .code-top { margin-top:20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:0 0 10px; }
+    .code-top .small { margin:0; }
+    .panel { padding:24px; background:var(--surface); border-radius:14px; box-shadow:var(--shadow); margin:24px 0; }
+    .panel h3 { margin-top:0; }
+    .panel > :last-child { margin-bottom:0; }
+    .lab-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; }
+    .pill { border-radius:20px; padding:4px 10px; background:var(--soft); color:var(--accent); font-size:12px; font-weight:650; white-space:nowrap; }
+    .buttons { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+    .split { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:24px; align-items:start; }
+    .composer { border:1px solid var(--line); padding:20px; border-radius:10px; background:var(--bg); }
+    .composer.updated { background:var(--soft); border-color:var(--accent); box-shadow:inset 4px 0 var(--accent); }
+    .composer h4 { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    label { display:block; font-size:14px; font-weight:600; margin:12px 0 5px; }
+    input,textarea,select { width:100%; border:1px solid var(--line); border-radius:6px; padding:10px 12px; color:var(--ink); background:var(--surface); min-height:44px; }
+    textarea { resize:vertical; min-height:118px; line-height:1.5; }
+    .identity { margin:0; }
+    .identity > div { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); font-size:14px; }
+    dt { color:var(--muted); }
+    dd { margin:0; font-family:ui-monospace,monospace; font-size:13px; }
+    .status { min-height:3.2em; margin:16px 0 0; padding-left:12px; border-left:3px solid var(--accent); font-size:14px; }
+    .source-ref { font-size:12px; color:var(--muted); margin-top:18px; line-height:1.6; overflow-wrap:anywhere; }
+    .source-ref code { font-size:12px; }
+    .flow { display:grid; grid-template-columns:1fr 34px 1fr 34px 1fr; gap:8px; align-items:center; margin:24px 0; }
+    .node { padding:18px 14px; border:1px solid var(--line); border-radius:10px; background:var(--surface); text-align:center; min-width:0; }
+    .node b { display:block; font-size:15px; font-weight:650; }
+    .node span { font-size:12px; color:var(--muted); display:block; margin-top:5px; }
+    .node.changed { background:var(--soft); border-color:var(--accent); }
+    .arrow { color:var(--muted); font-size:24px; text-align:center; }
+    .route { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin:16px 0; }
+    .route button { display:block; text-align:left; padding:14px; min-height:85px; font-size:14px; }
+    .route button small { display:block; font-size:12px; font-weight:400; margin-top:5px; opacity:.85; }
+    .stage-detail { border-left:3px solid var(--accent); padding-left:18px; min-height:145px; margin:20px 0; }
+    .stage-detail h3 { margin:0 0 10px; }
+    .parallel { border-top:1px dashed var(--line); padding-top:18px; display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+    .parallel p { font-size:14px; }
+    details { border-top:1px solid var(--line); padding:16px 0; }
+    summary { cursor:pointer; font-weight:600; padding:8px 0; min-height:44px; }
+    details p { margin:14px 0 0; }
+    details pre { margin-top:14px; }
+    .note { border-left:3px solid var(--accent); padding:2px 0 2px 16px; margin:22px 0; }
+    .note p { margin-bottom:0; }
+    .two { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+    .counter { padding:20px; border:1px solid var(--line); border-radius:10px; }
+    .counter output { display:block; font-size:28px; letter-spacing:-.04em; margin:12px 0; font-variant-numeric:tabular-nums; }
+    .counter .small { display:block; }
+    .scope-map { display:flex; gap:10px; align-items:center; margin:12px 0; font:13px/1.6 ui-monospace,monospace; flex-wrap:wrap; }
+    .scope-map span { background:var(--soft); padding:8px 12px; border-radius:6px; }
+    .stack { border-left:2px solid var(--line); margin:24px 0 24px 8px; padding-left:22px; }
+    .stack > div { position:relative; margin-bottom:22px; }
+    .stack > div::before { content:""; position:absolute; left:-29px; top:8px; width:12px; height:12px; border-radius:50%; background:var(--accent); }
+    .stack p { margin:5px 0 0; color:var(--muted); }
+    .choice { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0; }
+    .feedback { padding:18px; border-radius:8px; background:var(--soft); margin-top:18px; min-height:100px; }
+    .feedback.warn { background:var(--warn-bg); }
+    .feedback.error { background:var(--error-bg); }
+    .feedback strong { display:block; margin-bottom:5px; }
+    .feedback p { margin:0; font-size:14px; }
+    .signature { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+    .signature span { border:1px solid var(--line); padding:5px 9px; border-radius:5px; font-size:12px; }
+    .signature .affected { background:var(--warn-bg); color:var(--warn); border-color:var(--warn); }
+    .evidence { padding:20px 0; border-top:1px solid var(--line); display:grid; grid-template-columns:145px 1fr; gap:24px; }
+    .evidence strong { font-size:28px; letter-spacing:-.04em; line-height:1.2; }
+    .evidence p { margin:0; }
+    .evidence small { display:block; color:var(--muted); font-size:12px; margin-top:7px; }
+    .file-row { display:grid; grid-template-columns:150px 1fr; gap:16px; margin:0; padding:12px 0; border-top:1px solid var(--line); font-size:14px; }
+    .file-row code { font-size:13px; }
+    ul { padding-left:22px; }
+    li { margin-bottom:8px; }
+    .footer-nav { border-top:1px solid var(--line); margin-top:36px; padding-top:22px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    .footer-nav a { min-height:44px; display:inline-flex; align-items:center; }
+    .footer-nav [aria-disabled="true"] { visibility:hidden; }
+    .footer-caption { font-size:12px; color:var(--muted); margin-top:26px; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    @media(prefers-reduced-motion:no-preference) { button,.composer,.node { transition:background-color .15s,border-color .15s; } }
+    @media(max-width:980px) { .layout { grid-template-columns:185px minmax(0,1fr); gap:25px; padding-left:24px; padding-right:24px; } .split { grid-template-columns:1fr; } .hero-title { font-size:40px; } }
+    @media(max-width:720px) { .topbar { padding:18px 20px; } .topbar .meta { max-width:230px; } .layout { display:block; padding:0 20px 40px; } .contents { position:static; padding:18px 0 22px; } .contents .eyebrow,.nav-note { display:none; } nav { display:flex; overflow-x:auto; gap:4px; margin:0; padding:4px 0 10px; } nav a { flex:0 0 auto; white-space:nowrap; padding:9px 12px; } .hero-title { font-size:36px; } h2 { font-size:29px; } .lead { font-size:17px; } .panel { padding:18px; } .two,.parallel { grid-template-columns:1fr; } .route { grid-template-columns:1fr 1fr; } .flow { grid-template-columns:1fr; gap:8px; } .arrow { transform:rotate(90deg); line-height:1; } .node { padding:13px; } .evidence { grid-template-columns:105px 1fr; gap:16px; } .evidence strong { font-size:25px; } .file-row { grid-template-columns:1fr; gap:4px; } .footer-nav { flex-wrap:wrap; } pre { padding:16px; font-size:13px; } .brand-mark { display:none; } #theme { font-size:13px; padding:8px 10px; } }
+    @media print { aside,.topbar button,.footer-nav,.buttons,.choice { display:none; } .layout { display:block; } .chapter[hidden] { display:block!important; break-before:page; } .chapter:first-child { break-before:auto; } .panel { box-shadow:none; border:1px solid #aaa; } }
+  </style>
+</head>
+<body>
+  <a class="skip button" href="#main">Skip to walkthrough</a>
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark" aria-hidden="true">↻</div><div><h1>Inside Tuta’s HMR</h1><div class="meta">An interactive engineering walkthrough · 14 October 2026</div></div></div>
+    <button id="theme" type="button">Switch theme</button>
+  </header>
+  <div class="layout">
+    <aside><div class="contents">
+      <div class="eyebrow">Work through the mechanism</div>
+      <nav aria-label="Chapters">
+        <a href="#state"><span>01</span> Keep the state</a>
+        <a href="#pipeline"><span>02</span> Follow a save</a>
+        <a href="#wrappers"><span>03</span> Replace the code</a>
+        <a href="#closures"><span>04</span> Keep the closures</a>
+        <a href="#dom"><span>05</span> Redraw the view</a>
+        <a href="#boundaries"><span>06</span> Know the boundary</a>
+        <a href="#integration"><span>07</span> Fit the real app</a>
+        <a href="#evidence"><span>08</span> Evidence & source</a>
+      </nav>
+      <p class="nav-note">Read in order or jump to a chapter. The experiments run locally in this page. They do not connect to your mail account.</p>
+    </div></aside>
+    <main id="main" tabindex="-1">
+      <section id="state" class="chapter">
+        <div class="eyebrow">01 · The core idea</div>
+        <h2 class="hero-title" tabindex="-1">Change the code.<br>Keep the app.</h2>
+        <p class="lead">The prototype keeps live JavaScript objects in memory and changes the function bodies they execute.</p>
+        <p>A full reload creates a new application: new component instances, new editor objects, new closures. Our hot-update path keeps those objects and introduces one level of indirection between a function call and its implementation.</p>
+        <div class="panel">
+          <div class="lab-head"><h3>Try the mechanism</h3><span class="pill">Runnable teaching model</span></div>
+          <p class="small">Edit the draft, then apply an update. Compare the identities. “Reload model” discards this example’s draft and creates new objects.</p>
+          <div class="split">
+            <div id="composer-host"></div>
+            <div><dl class="identity" id="identities"></dl><p class="small" style="margin-top:14px">These labels come from actual object references in this model. The renderer is tiny DOM code; it is not the Tuta client or Mithril.</p></div>
+          </div>
+          <div class="buttons"><button type="button" class="primary" id="hot-update">Apply render update</button><button type="button" id="model-reload">Reload model</button></div>
+          <p class="status" id="model-status" role="status">The model is ready. Your draft lives in one component object.</p>
+        </div>
+        <p>Notice the separation: the <strong>implementation revision changes</strong>, while the component, callback and input references can stay the same. No draft snapshot is written and restored during the hot update.</p>
+        <div class="note"><p>In the real demo, adding <code>.accent-bg</code> changes <code>MailEditor.view</code>. Its existing model and rich-text editor continue to exist while the next render produces the new class.</p></div>
+      </section>
+
+      <section id="pipeline" class="chapter" hidden>
+        <div class="eyebrow">02 · Server to browser</div>
+        <h2 tabindex="-1">What happens after Save?</h2>
+        <p class="lead">Vite provides module loading, transformation and the live connection. Our plugins decide how a changed module can reach the running Mithril app.</p>
+        <p>This is the warm path for a loaded UI module. Select each stage to follow one save. The initial page load additionally prepares assets, registers the original implementations and starts the app.</p>
+        <div class="panel">
+          <div class="eyebrow">Development server → browser</div>
+          <div class="route" id="pipeline-steps">
+            <button type="button" data-stage="0" aria-pressed="true">1. Observe the save<small>Filesystem watcher</small></button>
+            <button type="button" data-stage="1" aria-pressed="false">2. Produce JavaScript<small>TypeScript symbols + Oxc</small></button>
+            <button type="button" data-stage="2" aria-pressed="false">3. Extract function bodies<small>Custom source transform</small></button>
+            <button type="button" data-stage="3" aria-pressed="false">4. Check compatibility<small>Old vs new fingerprint</small></button>
+            <button type="button" data-stage="4" aria-pressed="false">5. Deliver the patch<small>WebSocket + module import</small></button>
+            <button type="button" data-stage="5" aria-pressed="false">6. Refresh the view<small>Registry + styles + redraw</small></button>
+          </div>
+          <div class="stage-detail" id="stage-detail" aria-live="polite"></div>
+          <div class="parallel"><div><h4>Alongside this path</h4><p>The full TypeScript checker runs in a separate process. Its diagnostics do not block a UI patch.</p></div><div><h4>A different path for workers</h4><p>Worker dependencies are bundled. Editing one rebuilds the worker before a page reload; workers are not hot-swapped.</p></div></div>
+        </div>
+        <p>The module format matters. The browser can load transformed UI modules individually, while Vite optimizes selected dependencies. A routine view edit does not require the production application bundle.</p>
+        <p class="source-ref">Read: <code>serve.js</code> → <code>type-exports.js</code> → <code>plugin.js: handleHotUpdate</code> → <code>runtime.js</code>.</p>
+      </section>
+
+      <section id="wrappers" class="chapter" hidden>
+        <div class="eyebrow">03 · The indirection</div>
+        <h2 tabindex="-1">An old reference can call new code.</h2>
+        <p class="lead">A stable wrapper delegates to a replaceable implementation. The class, instance and saved callback references keep their identity.</p>
+        <div class="flow" aria-label="An existing instance calls its stable wrapper, which looks up the current implementation in a registry.">
+          <div class="node"><b>Existing instance</b><span>state and identity retained</span></div><div class="arrow" aria-hidden="true">→</div>
+          <div class="node"><b>Stable wrapper</b><span>already held by old callers</span></div><div class="arrow" aria-hidden="true">→</div>
+          <div class="node changed"><b>Registry entry</b><span>implementation replaced</span></div>
+        </div>
+        <p>The transform walks the JavaScript syntax tree with TypeScript’s parser and symbol checker. It identifies functions and their external bindings, then generates wrappers and a table of <strong>factories</strong>. A factory receives a retained environment and produces the function body that should execute.</p>
+        <div class="code-top"><div class="buttons" id="code-modes"><button type="button" data-code="original" aria-pressed="true">Original source</button><button type="button" data-code="initial" aria-pressed="false">Initial transform</button><button type="button" data-code="patch" aria-pressed="false">Hot patch</button></div><span class="small">Simplified names; same mechanism</span></div>
+        <pre><code id="transform-code"></code></pre>
+        <p class="status" id="transform-explanation" role="status"></p>
+        <p>The runtime lookup is small. The real <code>invoke</code> executes roughly this expression:</p>
+        <pre><code>modules.get(moduleId).factories[functionId](scope)
+  .apply(receiver, args)</code></pre>
+        <p style="margin-top:16px">The receiver preserves ordinary <code>this</code>; the environment supplies captured bindings. The prototype constructs an implementation function on each call. That adds development overhead, which needs longer-session profiling before adoption.</p>
+        <details><summary>Why isn’t swapping a class prototype sufficient?</summary><p>Tuta also has <code>this.view = () =&gt; …</code> inside constructors, methods saved with <code>.bind(this)</code>, and callbacks stored in page maps. Those references can outlive a module replacement. Instrumenting the original callable gives each of them a path to the registry. That is why this prototype handles several component patterns without rewriting their source.</p></details>
+        <p class="source-ref">Read: <code>transform.js: instrument, wrapper, output</code> and <code>runtime.js: wrap, invoke, install</code>. Actual function IDs are generated serial keys, not names such as “view”.</p>
+      </section>
+
+      <section id="closures" class="chapter" hidden>
+        <div class="eyebrow">04 · The less obvious part</div>
+        <h2 tabindex="-1">A closure is code plus an environment.</h2>
+        <p class="lead">Keeping an object is not enough when a callback also closes over a local variable. The new body must see the old variable’s current value.</p>
+        <pre><code>function makeCounter() {
+  let count = 0
+  return {
+    increment: () =&gt; ++count,
+    label: () =&gt; `Clicks: ${count}`
+  }
+}</code></pre>
+        <p style="margin-top:16px">Two calls create two separate <code>count</code> bindings. The transform exposes each binding through an environment object with a getter, plus a setter when mutation is allowed. These access the original variable; they do not copy its value.</p>
+        <div class="scope-map" aria-label="The wrapper retains a scope object. Its getter reads the original count binding."><span>saved label wrapper</span> → <span>scope.get count()</span> → <span>original count binding</span></div>
+        <div class="panel">
+          <div class="lab-head"><h3>Two closures, one code update</h3><span class="pill">Real closures in this page</span></div>
+          <p class="small">Give A and B different counts. Update the label implementation, then increment again. The saved label functions remain the same references.</p>
+          <div class="two">
+            <div class="counter"><h4>Environment A</h4><output id="count-a">Clicks: 0</output><button type="button" id="increment-a">Increment A</button><span class="small" id="ref-a"></span></div>
+            <div class="counter"><h4>Environment B</h4><output id="count-b">Clicks: 0</output><button type="button" id="increment-b">Increment B</button><span class="small" id="ref-b"></span></div>
+          </div>
+          <div class="buttons"><button type="button" id="closure-update" class="primary">Update label implementation</button></div>
+          <p class="status" id="closure-status" role="status">Both wrappers currently use the “Clicks” implementation.</p>
+        </div>
+        <details><summary>What does the generated environment look like?</summary><pre><code>// Conceptual names; the transform uses slots such as v0.
+const scope = {
+  get count() { return count },
+  set count(next) { count = next }
+}
+
+const label = hot.wrap(moduleId, labelId, scope)
+
+// A compatible later patch supplies this factory:
+const labelFactory = scope =&gt; () =&gt; `Taps: ${scope.count}`</code></pre><p>Arrow functions also need their lexical <code>this</code>, and sometimes <code>arguments</code>. The transform explicitly carries those when required. Imported or constant bindings receive no generated setter.</p></details>
+        <div class="note"><p>Adding a new captured variable changes the required environment. An existing wrapper cannot safely invent that binding, so the compatibility check requests a reload.</p></div>
+        <p class="source-ref">Read: <code>transform.js: collect, environment, render</code>; <code>transform.test.js</code> exercises independent mutable environments and constructor-created closures.</p>
+      </section>
+
+      <section id="dom" class="chapter" hidden>
+        <div class="eyebrow">05 · From fresh code to pixels</div>
+        <h2 tabindex="-1">Redrawing does not mean remounting.</h2>
+        <p class="lead">The registry makes the next call execute fresh code. Mithril still decides how that output changes the existing DOM.</p>
+        <div class="stack">
+          <div><strong>1. Keep the component identity</strong><p>The vendored Mithril renderer compares old and new vnode tags. When they match, it carries over the existing component state.</p></div>
+          <div><strong>2. Run the updated view</strong><p>The existing wrapper finds the new body. It produces a new virtual DOM description using the still-live component model.</p></div>
+          <div><strong>3. Reconcile the DOM</strong><p>A changed class or text can update an existing node. Changing a tag, key or subtree structure can replace nodes through normal Mithril behavior.</p></div>
+          <div><strong>4. Respect the rich-text editor’s ownership</strong><p>Tuta’s <code>Editor.onbeforeupdate</code> skips updates to Squire-managed DOM once Squire is initialized. Parent and style edits can therefore leave the editor object and its undo stack intact.</p></div>
+        </div>
+        <div class="panel">
+          <h3>Same hot-update mechanism, different DOM result</h3>
+          <div class="choice" id="dom-choices"><button type="button" data-dom="class" aria-pressed="true">Change a class</button><button type="button" data-dom="key" aria-pressed="false">Change an element key</button></div>
+          <div class="flow" id="dom-diagram" aria-label="Effects of the selected edit on component, virtual DOM and element identity."></div>
+          <p id="dom-detail" role="status"></p>
+        </div>
+        <p>Generated styles need attention too. Tuta stores style-producing callbacks in a registry. The refresh hook invokes those creators again, updates their styles, then requests a synchronous Mithril redraw. It does not replay <code>MainStyles.init()</code> and its listener setup.</p>
+        <div class="note"><p>State preservation is strongest when an edit keeps the UI’s identity and structure. HMR does not guarantee that arbitrary markup changes will retain every DOM node, caret or scroll position.</p></div>
+        <p class="source-ref">Read: <code>libs/mithril.js: updateNode</code>, <code>src/ui/editor/Editor.ts: onbeforeupdate</code>, and <code>buildSrc/hmr/client.js</code>.</p>
+      </section>
+
+      <section id="boundaries" class="chapter" hidden>
+        <div class="eyebrow">06 · Compatibility and recovery</div>
+        <h2 tabindex="-1">Which edits can keep the old state?</h2>
+        <p class="lead">The prototype compares the shape around the replaceable bodies. It asks whether the new code can run with the environment the old code left behind.</p>
+        <p>The fingerprint combines a rewritten module “skeleton” with function metadata: parameters, captures, function kinds/order, and guarded lifecycle or immediately-invoked bodies. The runtime also checks a hash of that fingerprint, protecting an older browser that declined a reload.</p>
+        <div class="panel">
+          <h3>Predict an update</h3>
+          <label for="edit-case">Edit in a loaded hot module</label>
+          <select id="edit-case">
+            <option value="class">Add .accent-bg inside view()</option>
+            <option value="capture">Read a new outer variable</option>
+            <option value="constructor">Change a constructor’s initial value</option>
+            <option value="parameter">Rename a function parameter</option>
+            <option value="callback">Add another arrow callback</option>
+            <option value="lifecycle">Change oncreate() setup</option>
+            <option value="import">Add an import</option>
+            <option value="worker">Edit a worker dependency</option>
+            <option value="syntax">Introduce a syntax error</option>
+            <option value="render">Throw during the refresh render</option>
+          </select>
+          <div class="code-top"><span class="small">Illustrative change</span></div><pre><code id="case-code"></code></pre>
+          <div class="signature" aria-label="Compatibility checks"><span data-guard="skeleton">Module skeleton</span><span data-guard="functions">Function shape</span><span data-guard="captures">Captured bindings</span><span data-guard="lifecycle">Lifecycle setup</span></div>
+          <p class="small" style="margin-bottom:4px">What should happen?</p>
+          <div class="choice" id="predictions"><button type="button" data-answer="hot">Hot update</button><button type="button" data-answer="reload">Reload</button><button type="button" data-answer="recover">Keep last good code</button></div>
+          <div class="feedback" id="case-feedback" role="status"><strong>Choose a prediction.</strong><p>The explanation will appear here.</p></div>
+        </div>
+        <details><summary>What happens during error recovery?</summary><p>A syntax error leaves the existing implementation running and shows Vite’s overlay. During a refresh-time rendering error, the runtime attempts to restore the previous factory table and render with it before Mithril discards vnode state. A corrected save can recover without a reload.</p><p>This is not a transaction. Side effects already performed cannot be undone, and asynchronous failures after the refresh are ordinary application errors. The prototype has no general proof that every compatible body edit is safe.</p></details>
+        <details><summary>What survives a fallback reload?</summary><p>The current route is passed through Tuta’s <code>/login?r=…</code> convention. Existing saved-login behavior and unload guards still apply. Unsaved forms are not reconstructed; without stored credentials, signing in again is necessary.</p></details>
+        <p class="source-ref">Read: <code>transform.js: signatures, fingerprint</code>, <code>plugin.js: handleHotUpdate</code>, and <code>runtime.js: install, invoke, reload</code>.</p>
+      </section>
+
+      <section id="integration" class="chapter" hidden>
+        <div class="eyebrow">07 · The work around the core</div>
+        <h2 tabindex="-1">Making the real app load matters too.</h2>
+        <p class="lead">The wrapper mechanism is only useful if the whole browser app boots. Moving from a bundle to native ES modules exposed assumptions in the existing build.</p>
+        <p>The server reuses Tuta’s asset preparation, backend configuration, aliases and vendored libraries. It prepares WebAssembly, bundles the mail and proof-of-work workers, injects the HMR client before the mail entry point, and serves the browser Mail app with Calendar and Contacts.</p>
+        <div class="panel">
+          <h3>Two failures that shaped the implementation</h3>
+          <div class="choice" id="failure-choices"><button type="button" data-failure="login" aria-pressed="true">Login: a module cycle</button><button type="button" data-failure="settings" aria-pressed="false">Settings: a numeric literal</button></div>
+          <pre><code id="failure-code"></code></pre>
+          <div class="stage-detail" id="failure-detail" aria-live="polite" style="margin-bottom:0"></div>
+        </div>
+        <p>A small TypeScript language service supplies symbol information. It removes legacy re-exports that refer only to types and inlines cross-module <code>const enum</code> values. Keeping this symbol graph warm avoids rebuilding it for every edit. Vite’s Oxc transform handles ordinary TypeScript-to-JavaScript conversion.</p>
+        <p>These compatibility fixes are separate from state preservation. The application needs them to load correctly even before the first hot update occurs.</p>
+        <details><summary>Why doesn’t the normal type checker do all of this?</summary><p>The background checker produces diagnostics and emits no application files. The browser still needs executable JavaScript immediately. The fast transformation path does only the source work needed for serving and patching modules; the full checker runs independently.</p></details>
+        <p class="source-ref">Read: <code>serve.js</code>, <code>type-exports.js</code>, <code>type-exports.test.js</code> and <code>module-graph.test.js</code>.</p>
+      </section>
+
+      <section id="evidence" class="chapter" hidden>
+        <div class="eyebrow">08 · What we know, and what we don’t</div>
+        <h2 tabindex="-1">A working showcase with explicit limits.</h2>
+        <p class="lead">The evidence comes from the actual client and automated tests. The experiments in this walkthrough illustrate mechanisms; they are not additional Tuta benchmarks.</p>
+        <div class="evidence"><div><strong>177–183</strong><small>milliseconds, save to DOM</small></div><p>Ten warm LoginForm updates observed locally with the type checker running. Includes the write, watcher delay and browser observation. Cold starts and large sessions were not benchmarked. Individual pipeline stages were not timed separately.</p></div>
+        <div class="evidence"><div><strong>17</strong><small>passing tests</small></div><p>Eight transform/compatibility tests and nine browser/integration tests. Coverage includes retained closures, DOM identity, focus/caret, contact state, Squire selection and undo/redo, module loading, error recovery, rapid saves and route fallback.</p></div>
+        <div class="evidence"><div><strong>3 flows</strong><small>signed-in manual checks</small></div><p>Mail composer, Calendar event editor and Contacts editor were checked in Chromium. The user also confirmed Settings opens after its fix. Automated component checks run in Chromium and Firefox; signed-in Firefox workflows remain unverified.</p></div>
+        <h3>Where the prototype is conservative</h3>
+        <ul><li>Adding callbacks, changing imports or changing captured bindings can require a reload even when a more sophisticated system could preserve state.</li><li>Functions involving <code>super</code>, native private fields, <code>new.target</code> or direct <code>eval</code> remain uninstrumented.</li><li>One-shot computations are not generally rerun. There is no whole-program analysis of initialization. Use a reload, or the module comment <code>// @tuta-hmr-reload</code>, when needed.</li><li>All registered styles refresh on each update. Dispatch overhead, memory growth and long sessions need further profiling. Patch maps currently stop at transpiled JavaScript.</li><li>Electron and the standalone Calendar/Drive entry points are outside the showcase. Ordinary Mithril reconciliation and Squire’s ownership still impose DOM limits.</li></ul>
+        <h3>Trace an idea back to the source</h3>
+        <p class="small">Paths are relative to <code>/home/tjennerjahn/tuta_workspace/tutanota/</code>. Expand a row for the relevant seam.</p>
+        <details><summary>Server setup and delivery</summary><div class="file-row"><code>buildSrc/hmr/serve.js</code><span>Assets, workers, aliases, bootstrap, Vite server and a separate no-emit type checker.</span></div><div class="file-row"><code>buildSrc/hmr/plugin.js</code><span><code>handleHotUpdate</code> reruns the same transform pipeline, compares fingerprints, stores a patch and sends <code>tuta:update</code>.</span></div></details>
+        <details><summary>Function transformation and retained state</summary><div class="file-row"><code>buildSrc/hmr/transform.js</code><span><code>collect</code> identifies captures; <code>environment</code> emits accessors; <code>wrapper</code> emits stable dispatch; <code>output</code> creates initial and patch modules.</span></div><div class="file-row"><code>buildSrc/hmr/runtime.js</code><span><code>wrap</code>, <code>invoke</code> and <code>install</code> implement the registry mechanism. The update handler queues patches and handles recovery.</span></div></details>
+        <details><summary>Rendering and ESM compatibility</summary><div class="file-row"><code>buildSrc/hmr/client.js</code><span>Regenerates registered styles and asks Mithril to redraw.</span></div><div class="file-row"><code>buildSrc/hmr/type-exports.js</code><span>Uses TypeScript symbols to remove type-only re-exports and inline const enums.</span></div><div class="file-row"><code>libs/mithril.js</code><span><code>updateNode</code> carries forward state when vnode tags match.</span></div></details>
+        <details><summary>Reproduce the checks</summary><pre><code>source /home/tjennerjahn/tuta_workspace/scripts/build-env.sh
+cd /home/tjennerjahn/tuta_workspace/tutanota
+npm run dev:hmr -- --port 5184
+
+# In a second terminal with the same environment:
+npm run test:hmr
+TUTA_HMR_URL=http://127.0.0.1:5184 npm run test:hmr:browser</code></pre><p>The browser tests temporarily edit source files and restore them. Run them sequentially in a checkout without an active demonstration. See <code>buildSrc/hmr/README.md</code> for setup and evidence logs.</p></details>
+        <div class="note"><p>The useful mental model: <strong>stable references reach replaceable bodies through a registry; retained environments supply their state; Mithril reconciles the resulting view.</strong></p></div>
+      </section>
+      <footer class="footer-nav"><a id="previous" href="#state">← Previous</a><span class="small" id="chapter-count">1 / 8</span><a class="button primary" id="next" href="#pipeline">Follow a save →</a></footer>
+      <p class="footer-caption">Self-contained explanation of the local prototype. All examples stay in this page; no account access or external resources.</p>
+      <noscript><p>This walkthrough needs JavaScript for its chapter navigation and experiments.</p></noscript>
+    </main>
+  </div>
+  <script>
+    (() => {
+      'use strict';
+      const $ = id => document.getElementById(id);
+      const chapters = ['state','pipeline','wrappers','closures','dom','boundaries','integration','evidence'];
+      const titles = ['Keep the state','Follow a save','Replace the code','Keep the closures','Redraw the view','Know the boundary','Fit the real app','Evidence & source'];
+      function showChapter(focus) {
+        const id = chapters.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'state';
+        const index = chapters.indexOf(id);
+        for (const chapter of chapters) $(chapter).hidden = chapter !== id;
+        for (const link of document.querySelectorAll('nav a')) {
+          if (link.hash === '#' + id) link.setAttribute('aria-current','location'); else link.removeAttribute('aria-current');
+        }
+        $('chapter-count').textContent = `${index + 1} / ${chapters.length}`;
+        $('previous').href = '#' + chapters[Math.max(0,index - 1)];
+        $('previous').setAttribute('aria-disabled',String(index === 0));
+        $('previous').tabIndex = index === 0 ? -1 : 0;
+        $('next').href = '#' + (chapters[index + 1] || 'state');
+        $('next').textContent = index === chapters.length - 1 ? 'Back to the model ↻' : titles[index + 1] + ' →';
+        if (focus) { const heading = $(id).querySelector('h2'); heading.focus({preventScroll:true}); heading.scrollIntoView({block:'start'}); }
+      }
+      window.addEventListener('hashchange',() => showChapter(true));
+      showChapter(false);
+      document.querySelector('.skip').addEventListener('click',event => {event.preventDefault();$('main').focus();});
+      $('theme').addEventListener('click',() => {
+        const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+        $('theme').textContent = dark ? 'Use dark theme' : 'Use light theme';
+      });
+
+      // Small executable teaching runtime. No eval, persistence, network or application access.
+      const registry = new Map();
+      const ids = new WeakMap(); let nextId = 0;
+      function identity(object,prefix) { if (!ids.has(object)) ids.set(object,++nextId); return prefix + ids.get(object); }
+      function invoke(moduleId,key,scope,receiver,args) { return registry.get(moduleId)[key](scope).apply(receiver,args); }
+      function wrap(moduleId,key,scope) { return function(...args) { return invoke(moduleId,key,scope,this,args); }; }
+      let model, modelView, modelRevision = 1, modelInput, modelBody;
+      function composerFactory(updated) { return scope => function() { return {title:updated ? 'Draft · updated view' : 'Draft · original view',updated,subject:scope.model.subject}; }; }
+      function updateIdentities() {
+        const values = [['Component object',identity(model,'C')],['Saved view callback',identity(modelView,'W')],['Subject input node',identity(modelInput,'N')],['Implementation',`revision ${modelRevision}`]];
+        $('identities').replaceChildren(...values.map(([label,value]) => { const row=document.createElement('div'), term=document.createElement('dt'), desc=document.createElement('dd'); term.textContent=label; desc.textContent=value; row.append(term,desc); return row; }));
+      }
+      function drawComposer() {
+        const view = modelView();
+        $('composer-title').textContent = view.title;
+        $('mini-composer').classList.toggle('updated',view.updated);
+        // Crucially, an update does not rebuild inputs or write their values.
+        updateIdentities();
+      }
+      function mountComposer(initial) {
+        modelRevision=1;
+        model={subject:initial ? 'HMR demo' : '',body:initial ? 'This draft should survive a code update.' : ''};
+        const instance=model;
+        const scope={get model(){return instance;}};
+        modelView=wrap('composer','view',scope);
+        registry.set('composer',{view:composerFactory(false)});
+        $('composer-host').innerHTML='<div class="composer" id="mini-composer"><h4 id="composer-title"></h4><label for="model-subject">Subject</label><input id="model-subject" autocomplete="off"><label for="model-body">Draft body</label><textarea id="model-body" autocomplete="off"></textarea></div>';
+        modelInput=$('model-subject'); modelBody=$('model-body');
+        modelInput.value=model.subject; modelBody.value=model.body;
+        modelInput.addEventListener('input',() => {model.subject=modelInput.value;});
+        modelBody.addEventListener('input',() => {model.body=modelBody.value;});
+        drawComposer();
+      }
+      mountComposer(true);
+      $('hot-update').addEventListener('click',() => {
+        const before={model,view:modelView,input:modelInput};
+        modelRevision++;
+        registry.set('composer',{view:composerFactory(modelRevision % 2 === 0)});
+        drawComposer();
+        $('model-status').textContent=`Revision ${modelRevision} installed. Same component: ${before.model===model}. Same callback: ${before.view===modelView}. Same input: ${before.input===modelInput}. Your draft stays in memory.`;
+      });
+      $('model-reload').addEventListener('click',() => {mountComposer(false); $('model-status').textContent='Model reloaded. The component, callback and input are new objects. This example does not restore the previous draft.';});
+
+      const stages=[
+        ['A stable file reaches the watcher','A 60 ms write-stability window waits for a complete save. It also prevents fast successive saves being lost to the watcher’s normal change throttle. This delay is part of save-to-DOM observations.','plugin.js · config'],
+        ['The same transformation path runs again','The incremental TypeScript symbol service removes type-only re-exports and inlines const-enum values. Vite/Oxc emits JavaScript. The full checker is a separate process, not a gate on this result.','type-exports.js + Vite/Oxc'],
+        ['Build a new set of factories','The post-transform plugin parses the JavaScript. It generates function factories, wrappers, captured-binding accessors and a compatibility fingerprint. It produces both an initial module and a patch-only form.','transform.js · instrument'],
+        ['Compare the shape around the bodies','The server compares the previous and new fingerprints. Compatible edits can replace bodies. Changes to retained environments or initialization request a reload. The browser checks the signature again before installation.','plugin.js · handleHotUpdate'],
+        ['Import only the patch','A tuta:update WebSocket event carries a module ID and a unique patch URL. The browser dynamically imports that URL. The patch exports factories and a signature; it does not replay the original module’s initialization.','plugin.js → runtime.js'],
+        ['Switch the table, then redraw','Updates are queued. The registry installs the new factories, stored style creators run again, and Mithril redraws. Two animation frames later the runtime records a diagnostic timing. This is not a display-presentation measurement.','runtime.js + client.js']
+      ];
+      function showStage(i) {
+        for (const button of $('pipeline-steps').querySelectorAll('button')) button.setAttribute('aria-pressed',String(Number(button.dataset.stage)===i));
+        const [title,body,source]=stages[i]; $('stage-detail').replaceChildren();
+        const heading=document.createElement('h3'), p=document.createElement('p'), ref=document.createElement('p'); heading.textContent=title;p.textContent=body;ref.className='source-ref';ref.textContent=source;$('stage-detail').append(heading,p,ref);
+      }
+      $('pipeline-steps').addEventListener('click',e => {const b=e.target.closest('button[data-stage]');if(b)showStage(Number(b.dataset.stage));});showStage(0);
+
+      const codeExamples={
+        original:[`import m from "mithril"
+
+class Composer {
+  constructor() { this.subject = "" }
+  view() { return m("form", this.subject) }
+}`, 'The instance owns subject. The view also references the module’s imported m binding.'],
+        initial:[`// Simplified output, registered once on initial load.
+hot.register(moduleId, {
+  view: scope => function () {
+    return scope.m("form", this.subject)
+  }
+}, signature)
+
+class Composer {
+  constructor() { this.subject = "" }
+  view(...args) {
+    return hot.invoke(moduleId, "view",
+      { get m() { return m } }, this, args)
+  }
+}`, 'The original class remains. Its view delegates to the registry; the constructor still runs only when the application constructs an instance.'],
+        patch:[`// Patch module: factories plus compatibility signature.
+export const signature = "same-compatible-shape"
+
+export default {
+  view: scope => function () {
+    return scope.m("form.accent-bg", this.subject)
+  }
+}
+
+// Browser: install factories, regenerate styles, redraw.`, 'The patch has no replacement Composer class or new instance. Old callers keep reaching the same wrapper, which now selects this body.']
+      };
+      function showCode(mode){for(const b of $('code-modes').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.code===mode));$('transform-code').textContent=codeExamples[mode][0];$('transform-explanation').textContent=codeExamples[mode][1];}
+      $('code-modes').addEventListener('click',e=>{const b=e.target.closest('button[data-code]');if(b)showCode(b.dataset.code);});showCode('original');
+
+      let closureUpdated=false;
+      const labelFactory=word=>scope=>()=>`${word}: ${scope.count}`;
+      registry.set('counter',{label:labelFactory('Clicks')});
+      function counter(){let count=0;const scope={get count(){return count;},set count(value){count=value;}};return {increment:()=>++count,label:wrap('counter','label',scope)};}
+      const a=counter(),b=counter(), savedA=a.label,savedB=b.label;
+      function drawCounters(){$('count-a').textContent=a.label();$('count-b').textContent=b.label();$('ref-a').textContent=`Saved callback ${identity(a.label,'W')} · unchanged: ${savedA===a.label}`;$('ref-b').textContent=`Saved callback ${identity(b.label,'W')} · unchanged: ${savedB===b.label}`;}
+      $('increment-a').addEventListener('click',()=>{a.increment();drawCounters();});$('increment-b').addEventListener('click',()=>{b.increment();drawCounters();});
+      $('closure-update').addEventListener('click',()=>{closureUpdated=!closureUpdated;const word=closureUpdated?'Taps':'Clicks';registry.set('counter',{label:labelFactory(word)});drawCounters();$('closure-status').textContent=`Both old wrappers now use “${word}”. Each getter still reads its own original count binding.`;});drawCounters();
+
+      function showDom(mode){for(const button of $('dom-choices').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.dom===mode));const same=mode==='class';const nodes=[['Component C1','same component type'],['New virtual DOM',same?'new class attribute':'different element key'],[same?'DOM node N1':'DOM node N2',same?'existing node updated':'old node replaced']];$('dom-diagram').replaceChildren();nodes.forEach(([title,detail],i)=>{if(i){const arrow=document.createElement('div');arrow.className='arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent='→';$('dom-diagram').append(arrow);}const n=document.createElement('div');n.className='node'+(i===2?' changed':'');const strong=document.createElement('b'),span=document.createElement('span');strong.textContent=title;span.textContent=detail;n.append(strong,span);$('dom-diagram').append(n);});$('dom-detail').textContent=same?'A compatible view-body edit can update the class on an existing element. Its DOM identity and local editing state can survive.':'A new key can make Mithril replace an element even though the function update was compatible. The component may survive while focus, selection or state owned by the replaced subtree does not.';}
+      $('dom-choices').addEventListener('click',e=>{const button=e.target.closest('button[data-dom]');if(button)showDom(button.dataset.dom);});showDom('class');
+
+      const cases={
+        class:{code:'m("form", attrs)\n→ m("form.accent-bg", attrs)',answer:'hot',title:'Hot update',guard:[],why:'The view body changes while its imports, function layout and captured bindings stay compatible. Mithril can update the existing form’s class.'},
+        capture:{code:'view() { return m("div", title) }\n→ view() { return m("div", title + suffix) }\n// suffix is an existing outer binding, newly captured here.',answer:'reload',title:'Reload: a new capture',guard:['captures'],why:'The retained wrapper has the old environment layout. It cannot safely supply a binding that its original body never captured.'},
+        constructor:{code:'constructor() { this.subject = "" }\n→ constructor() { this.subject = "New draft" }',answer:'reload',title:'Reload: initialization changed',guard:['skeleton'],why:'Constructors are not replayed by a patch. The changed initialization remains in the module skeleton, making its fingerprint incompatible.'},
+        parameter:{code:'view(vnode) { return vnode.attrs.title }\n→ view(node) { return node.attrs.title }',answer:'reload',title:'Reload: conservative parameter check',guard:['functions'],why:'Even an equivalent rename changes the parameter metadata in this prototype. The compatibility check is intentionally conservative rather than a proof of semantic equivalence.'},
+        callback:{code:'m("button", "Open")\n→ m("button", { onclick: () => open() }, "Open")',answer:'reload',title:'Reload: function layout changed',guard:['functions','captures'],why:'Adding a nested function changes the collected function count/order and may add captures. Existing serial function IDs and environments cannot simply be assumed compatible.'},
+        lifecycle:{code:'oncreate() { attachListener() }\n→ oncreate() { attachListener(); attachObserver() }',answer:'reload',title:'Reload: lifecycle setup changed',guard:['lifecycle'],why:'Setup has already happened on the mounted component. Updating the body alone would not run the new setup on that instance. Guarded lifecycle bodies participate in the fingerprint.'},
+        import:{code:'import m from "mithril"\n+ import { helper } from "./helper"',answer:'reload',title:'Reload: the module skeleton changed',guard:['skeleton'],why:'The patch reuses original module bindings and does not reevaluate original imports or module initialization. This prototype reloads when the import declarations change.'},
+        worker:{code:'// Edit a dependency of the bundled mail worker.\nfunction workerOperation() { /* changed body */ }',answer:'reload',title:'Rebuild worker, then reload',guard:[],why:'The server checks its worker dependency set before considering UI hot boundaries. Worker code uses a separate bundle and is not part of the function-swapping path.'},
+        syntax:{code:'view() { return m("form", attrs) }\n→ view() { return m("form", }',answer:'recover',title:'Keep the previous implementation',guard:[],why:'For a loaded hot module, compilation fails before a patch is installed. Vite shows an overlay. Fixing the syntax lets the next compatible save update the running app.'},
+        render:{code:'view() { return m("form", attrs) }\n→ view() { throw new Error("render probe") }',answer:'recover',title:'Attempt rollback during refresh',guard:[],why:'Assume the edit remains structurally compatible. If executing it fails during refresh, the runtime attempts to restore the prior implementation before the error reaches Mithril. This cannot undo arbitrary side effects.'}
+      };
+      // Keep capture shape in the render-error example identical, as the actual test does.
+      cases.render.code='view() { return m("form", attrs) }\n→ view() { throw new Error("probe"); return m("form", attrs) }';
+      function showCase(){const item=cases[$('edit-case').value];$('case-code').textContent=item.code;for(const g of document.querySelectorAll('[data-guard]'))g.classList.remove('affected');for(const button of $('predictions').querySelectorAll('button'))button.removeAttribute('aria-pressed');$('case-feedback').className='feedback';$('case-feedback').innerHTML='<strong>Choose a prediction.</strong><p>The explanation will appear here.</p>';}
+      $('edit-case').addEventListener('change',showCase);
+      $('predictions').addEventListener('click',e=>{const button=e.target.closest('button[data-answer]');if(!button)return;const item=cases[$('edit-case').value];for(const other of $('predictions').querySelectorAll('button'))other.setAttribute('aria-pressed',String(other===button));for(const g of document.querySelectorAll('[data-guard]'))g.classList.toggle('affected',item.guard.includes(g.dataset.guard));$('case-feedback').className='feedback'+(item.answer==='reload'?' warn':item.answer==='recover'?' error':'');$('case-feedback').replaceChildren();const title=document.createElement('strong'),p=document.createElement('p');title.textContent=(button.dataset.answer===item.answer?'Correct. ':'This one behaves differently. ')+item.title;p.textContent=item.why;$('case-feedback').append(title,p);});showCase();
+
+      const failures={
+        login:{code:'CalendarNotificationSender → … → CalendarGuiUtils\n                       ↖ module cycle ↙\n\nCannot access \'EventInviteEmailType\' before initialization',title:'A circular import became observable',body:'The bundled build inlined const-enum values. Native ESM instead encountered a binding before its module had initialized. Using TypeScript’s symbol information to inline those constants removed that dependency at the use site. A regression imports CalendarNotificationSender first to exercise the failing order.'},
+        settings:{code:'// Application source\nAdAttributionType.IOS.toString()\n\n// First inliner: invalid JavaScript\n1.toString()\n\n// Fixed: retain an expression boundary\n(1).toString()',title:'A small transform bug broke a lazy route',body:'Settings imported a dependency containing a numeric enum method call. The first inliner emitted a bare number, which Oxc could not parse in this position. Parenthesizing inlined values fixed it and also protects negative-number exponentiation. The test now covers the expression cases and Settings imports in both browsers.'}
+      };
+      function showFailure(key){for(const button of $('failure-choices').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.failure===key));const item=failures[key];$('failure-code').textContent=item.code;$('failure-detail').replaceChildren();const title=document.createElement('h3'),p=document.createElement('p');title.textContent=item.title;p.textContent=item.body;$('failure-detail').append(title,p);}
+      $('failure-choices').addEventListener('click',e=>{const button=e.target.closest('button[data-failure]');if(button)showFailure(button.dataset.failure);});showFailure('login');
+    })();
+  </script>
+</body>
+</html>
