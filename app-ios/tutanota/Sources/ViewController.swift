@@ -20,13 +20,16 @@ class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UISc
 
 	private var keyboardSize = 0
 	private var isDarkTheme = false
+	private weak var nativeSidebar: NativeSidebarController?
 	private weak var nativeTabBar: (any NativeTabBarHosting)?
 
 	func makeRootViewController() -> UIViewController {
 		if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone {
 			let controller = NativeTabBarController(content: self, webView: webView)
 			nativeTabBar = controller
-			return controller
+			let sidebar = NativeSidebarController(content: controller, webView: webView)
+			nativeSidebar = sidebar
+			return sidebar
 		}
 		return self
 	}
@@ -195,6 +198,7 @@ class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UISc
 	private func onAnyKeyboardSizeChange(newHeight: CGFloat) {
 		self.keyboardSize = Int(newHeight)
 		self.nativeTabBar?.setKeyboardVisible(newHeight > 0)
+		self.nativeSidebar?.setKeyboardVisible(newHeight > 0)
 		Task { try await MobileFacadeSendDispatcher(transport: self.bridge).keyboardSizeChanged(self.keyboardSize) }
 	}
 
@@ -232,6 +236,7 @@ class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UISc
 
 	private func _loadMainPage(params: [String: String]) {
 		self.nativeTabBar?.reset()
+		self.nativeSidebar?.reset()
 		let fileUrl = self.getAssetUrl()
 
 		var mutableParams = params

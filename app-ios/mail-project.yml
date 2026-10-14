@@ -17,6 +17,10 @@ targets:
   tutanota:
     templates: [ "formatAndLint" ]
     type: "application"
+    preBuildScripts:
+      - script: 'python3 "$SRCROOT/buildScripts/generate-sidebar-icons.py"'
+        name: "Generate native sidebar icons"
+        basedOnDependencyAnalysis: false
     sources:
       - path: "translations"
       - path: "tutanota"

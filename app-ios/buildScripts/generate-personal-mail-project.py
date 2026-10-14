@@ -36,6 +36,7 @@ def main():
 
     root = Path(__file__).resolve().parents[2]
     ios = root / "app-ios"
+    subprocess.run(["python3", str(ios / "buildScripts/generate-sidebar-icons.py")], check=True)
     output = root / "native-cache/ios-personal"
     output.mkdir(parents=True, exist_ok=True)
     resolved = output / "resolved-mail.json"

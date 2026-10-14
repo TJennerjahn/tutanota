@@ -1,3 +1,5 @@
+import { nativeSidebarItem, sidebarAction } from "../nav/NativeSidebar"
+import { lang } from "../utils/LanguageViewModel"
 import m, { Children, Component, Vnode } from "mithril"
 import { AllIcons, Icon, IconSize } from "./Icon"
 import { isNavButtonSelected, NavButton, NavButtonAttrs } from "./NavButton"
@@ -28,6 +30,7 @@ export interface SidebarSectionRowAttrs {
  */
 export class SidebarSectionRow implements Component<SidebarSectionRowAttrs> {
 	private hovered: boolean = false
+	private readonly nativeNavigation = new NavButton()
 
 	view({ attrs }: Vnode<SidebarSectionRowAttrs>): Children {
 		const onHover = () => {
@@ -61,6 +64,18 @@ export class SidebarSectionRow implements Component<SidebarSectionRowAttrs> {
 		return m(
 			".folder-row.flex.flex-row.mlr-8.border-radius-4.state-bg",
 			{
+				...nativeSidebarItem({
+					label: lang.getTranslationText(attrs.label),
+					icon: attrs.icon,
+					iconColor: attrs.iconColor,
+					selected: isNavButtonSelected(navButtonAttrs),
+					disabled: attrs.disabled,
+					action: sidebarAction(attrs.label, undefined, (event, dom) => this.nativeNavigation.click(event, navButtonAttrs, dom)),
+					accessory: attrs.alwaysShowMoreButton ? sidebarAction(attrs.moreButton.label, attrs.moreButton.icon, attrs.moreButton.click) : undefined,
+					contextAction: attrs.contextMenuAttrs
+						? sidebarAction("more_label", undefined, (event) => contextDropdown(event, attrs.contextMenuAttrs!))
+						: undefined,
+				}),
 				style: { background: isNavButtonSelected(navButtonAttrs) ? theme.state_bg_hover : "" },
 				onmouseenter: onHover,
 				onmouseleave: () => {

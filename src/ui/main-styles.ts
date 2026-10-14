@@ -39,6 +39,11 @@ export const boxShadowLow = "0px 2px 4px rgb(0, 0, 0, 0.08)"
 
 const scrollbarWidthHeight = px(18)
 
+// Reserve clearance at the end of the outer scroll region, never around its viewport.
+// Nested scrollers (e.g. a settings table) must not receive a second tab-bar spacer.
+const nativeTabBarScroll =
+	".view-columns:has(+ .native-tab-bar-anchor) .list-column :is(.scroll, .scroll-no-overlay, .overflow-y-scroll, .native-tab-bar-scroll):not(:is(.scroll, .scroll-no-overlay, .overflow-y-scroll, .native-tab-bar-scroll) *)"
+
 async function loadFonts() {
 	if (!EnvProvider.get().isNextCloudPlugin()) return
 
@@ -1789,20 +1794,35 @@ export class MainStyles {
 					"padding-bottom": "var(--safe-area-inset-bottom)",
 					"z-index": 2,
 				},
-				// Native tabs float over the full-height web surface. Inset content inside that
-				// surface instead of leaving a differently colored strip outside the columns.
+				// Native tabs float over full-height columns and scroll viewports. A trailing
+				// spacer lets the final control scroll clear without clipping content under glass.
 				".view-columns:has(+ .native-tab-bar-anchor)": {
 					"--native-tab-bar-inset": "var(--native-tab-bar-height, calc(50px + var(--safe-area-inset-bottom)))",
 				},
-				".list-column": {
-					"padding-bottom": "var(--native-tab-bar-inset, 0px)",
+				[nativeTabBarScroll]: {
+					"scroll-padding-bottom": "var(--native-tab-bar-inset)",
 				},
-				".list-column:has(.list-container)": {
-					"padding-bottom": "0px",
+				[`${nativeTabBarScroll}::after`]: {
+					content: "''",
+					display: "block",
+					height: "var(--native-tab-bar-inset)",
+					"flex-shrink": 0,
+					"grid-column": "1 / -1",
+					"pointer-events": "none",
 				},
-				".list-container": {
-					"padding-bottom": "var(--native-tab-bar-inset, 0px)",
-					"scroll-padding-bottom": "var(--native-tab-bar-inset, 0px)",
+				".view-columns:has(+ .native-tab-bar-anchor) .native-tab-bar-scroll": {
+					"overflow-y": "auto",
+				},
+				".view-columns:has(+ .native-tab-bar-anchor) .list-column :is(.grid.scroll, .native-tab-bar-scroll)": {
+					// Calendar cells paint their own surface. Match it in the trailing scroll
+					// clearance too, rather than exposing the header color at the end of the grid.
+					"background-color": theme.surface,
+				},
+				".view-columns:has(+ .native-tab-bar-anchor) .native-tab-bar-scroll > .flex-grow": {
+					// A fixed month page still fills the viewport, but can scroll by the bar's
+					// height to expose the bottom week without changing horizontal page swipes.
+					"min-height": "100%",
+					"flex-shrink": 0,
 				},
 				".notification-overlay-content": {
 					"margin-left": px(size.spacing_16),

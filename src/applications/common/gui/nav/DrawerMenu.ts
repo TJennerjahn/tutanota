@@ -54,6 +54,7 @@ export class DrawerMenu implements Component<DrawerMenuAttrs> {
 					? m(".news-button", [
 							m(IconButton, {
 								icon: Icons.LightbulbFilled,
+								sidebarBadge: liveNewsCount,
 								label: "news_label",
 								click: () => showNewsDialog(newsModel),
 								colors: ButtonColor.DrawerNav,

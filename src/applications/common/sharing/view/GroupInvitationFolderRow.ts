@@ -1,3 +1,4 @@
+import { nativeSidebarItem, sidebarAction } from "../../../../ui/nav/NativeSidebar"
 import m, { Children, Component, Vnode } from "mithril"
 import { component_size } from "../../../../ui/size"
 import { getCapabilityText } from "../GroupUtils"
@@ -18,39 +19,50 @@ export class GroupInvitationFolderRow implements Component<GroupInvitationFolder
 	view(vnode: Vnode<GroupInvitationFolderRowAttrs>): Children {
 		const { invitation, icon } = vnode.attrs
 		return [
-			m(".folder-row.flex-start.plr-24", [
-				m(
-					".flex-v-center.flex-grow.button-height",
-					{
-						style: {
-							// It's kinda hard to tell this element to not eat up all the row and truncate text instead because it
-							// is vertical flex. With this it will stop at 80% of what it could be and that's enough for the button.
-							"max-width": `calc(100% - ${component_size.button_height}px)`,
+			m(
+				".folder-row.flex-start.plr-24",
+				{
+					...nativeSidebarItem({
+						label: invitation.sharedGroupName,
+						subtitle: getMailAddressDisplayText(invitation.inviterName, invitation.inviterMailAddress, true),
+						bold: true,
+						accessory: sidebarAction("show_action", icon ?? Icons.EyeFilled, () => showGroupInvitationDialog(invitation)),
+					}),
+				},
+				[
+					m(
+						".flex-v-center.flex-grow.button-height",
+						{
+							style: {
+								// It's kinda hard to tell this element to not eat up all the row and truncate text instead because it
+								// is vertical flex. With this it will stop at 80% of what it could be and that's enough for the button.
+								"max-width": `calc(100% - ${component_size.button_height}px)`,
+							},
 						},
-					},
-					[
-						m(
-							".b.text-ellipsis",
-							{
-								title: getCapabilityText(downcast(invitation.capability)),
-							},
-							invitation.sharedGroupName,
-						),
-						m(
-							".small.text-ellipsis",
-							{
-								title: invitation.inviterMailAddress,
-							},
-							getMailAddressDisplayText(invitation.inviterName, invitation.inviterMailAddress, true),
-						),
-					],
-				),
-				m(IconButton, {
-					label: "show_action",
-					click: () => showGroupInvitationDialog(invitation),
-					icon: icon ?? Icons.EyeFilled,
-				}),
-			]),
+						[
+							m(
+								".b.text-ellipsis",
+								{
+									title: getCapabilityText(downcast(invitation.capability)),
+								},
+								invitation.sharedGroupName,
+							),
+							m(
+								".small.text-ellipsis",
+								{
+									title: invitation.inviterMailAddress,
+								},
+								getMailAddressDisplayText(invitation.inviterName, invitation.inviterMailAddress, true),
+							),
+						],
+					),
+					m(IconButton, {
+						label: "show_action",
+						click: () => showGroupInvitationDialog(invitation),
+						icon: icon ?? Icons.EyeFilled,
+					}),
+				],
+			),
 		]
 	}
 }

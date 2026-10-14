@@ -11,3 +11,6 @@ Sqlcipher/generated/*
 **/*.xcodeproj/MockingbirdCache/
 
 tutanota/tutanota-web
+
+# Generated from the shared web icon source.
+tutanota/Assets.xcassets/NativeSidebarIcons/

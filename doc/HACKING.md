@@ -307,12 +307,16 @@ acknowledgements do not reselect the same tab or reparent the web controller.
 `BottomNav.ts` sends localized tabs, selection, and visibility through
 `NativeTabBar.ts`. The coordinator coalesces the old route's removal and the new
 route's mount across the render boundary, avoiding a hide/show flash.
-The web marker takes no layout space: column backgrounds extend behind the glass,
-while content inside the columns uses the measured native bar inset. Removing the
+The web marker takes no layout space: columns and scroll viewports extend behind
+the glass. A trailing spacer inside each outer scroll region uses the measured
+native bar inset so the last control can scroll above it. Never pad the column
+itself: that clips Calendar and Settings at the bar's top edge. The fixed calendar
+month page also allows vertical scrolling by this inset. Removing the
 marker for mail details or multiselect hides the native bar and preserves the web action toolbar.
-Dialogs, drawers, and the keyboard also hide native controls so they cannot
-overlap the active web UI. Native scroll-to-minimize is disabled because scrolling
-is owned by the web panels.
+Dialogs, web drawers, and the keyboard also hide native controls so they cannot
+overlap the active web UI. The native sidebar moves the tabs with the whole main
+view; tapping the exposed main view dismisses it. Native scroll-to-minimize is
+disabled because scrolling is owned by the web panels.
 
 After changes, rebuild the production web assets and signed iPhone app using the
 commands above. Run `npm test -- -f NativeTabBar` with Emscripten on `PATH`.
@@ -323,6 +327,41 @@ rapidly: the selection indicator must move directly to the tapped tab without
 reversing or disappearing. Check the background behind the bar and the last
 scrollable row's accessibility. Signup and StoreKit provisioning
 for a personal bundle ID remain outside this experiment.
+
+`NativeTabBarLayoutTest` exercises the real column layout and styles in a browser,
+including Settings, calendar grids, month pages, lists, and nested scrollers.
+Run it with `npm test -- --no-run -b --browser-cmd open -f NativeTabBarLayout`.
+These geometry checks deliberately do not run in jsdom.
+
+### Native iPhone sidebar experiment
+
+On the same iOS 26+ iPhone shell, `NativeSidebarController` places a live UIKit
+sidebar behind the existing web controller. Its drawer motion follows Increader:
+a 304-point maximum width, a 56-point activation edge, a receded sidebar that
+scales from 97.5% to full size, and a translated foreground with rounded corners,
+shadow, and a subtle veil. Gestures use velocity projection and can interrupt the
+spring at its visible position. Reduce Motion settles immediately.
+
+`NativeSidebar.ts` projects explicit presentation values from the existing
+sidebar components: localized labels, icons, selection, counts, expansion,
+calendar visibility, and actions. UIKit renders those rows and the account rail.
+The original application remains authoritative for data, permissions, routing,
+and mutations. Native actions carry presentation-specific opaque identifiers;
+callbacks from a previous route or account are rejected. The drawer closes before
+opening existing web dialogs, dropdowns, or Settings. Those destination screens
+retain their current implementation. There is one authenticated web session.
+
+The Xcode prebuild step generates UIKit template images from the original web
+SVG icons. Generated assets are ignored. Re-run the personal project generator
+after adding Swift files or changing `mail-project.yml`.
+
+Run `npm test -- -f NativeSidebar` and `npm test -- -f NativeTabBar`, then rebuild
+the web assets and signed app. On the phone check button and edge-swipe opening,
+tap and swipe dismissal, interrupted drags, folder selection, Contacts and
+Calendar menus, web dialogs and their keyboards, Settings and return navigation,
+and background/resume. The tab bar must move with the foreground while the native
+drawer opens, retain its selection, and hide for web dialogs. Check populated nested folders and
+shared calendars when an account with those states is available.
 
 ### Tests
 

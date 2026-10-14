@@ -1,3 +1,4 @@
+import { nativeSidebarItem, sidebarAction } from "../nav/NativeSidebar"
 import m, { Children, Component, RouteLinkAttrs, Vnode } from "mithril"
 import { component_size, px } from "../size"
 import type { lazy } from "../../platform-kit/utils"
@@ -117,6 +118,13 @@ export class NavButton implements Component<NavButtonAttrs> {
 	createButtonAttributes(a: NavButtonAttrs): RouteLinkAttrs {
 		const hasCurrentStyle = this._draggedOver || (isNavButtonSelected(a) && !a.disableSelectedBackground)
 		let attr: RouteLinkAttrs = {
+			...nativeSidebarItem({
+				label: lang.getTranslationText(a.label),
+				icon: a.icon?.(),
+				selected: isNavButtonSelected(a),
+				disabled: a.disabled,
+				action: sidebarAction(a.label, a.icon?.(), (event, dom) => this.click(event, a, dom)),
+			}),
 			role: "button",
 			// aria-current should not depend on drag/background
 			"aria-current": isNavButtonSelected(a) || undefined,

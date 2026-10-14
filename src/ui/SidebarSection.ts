@@ -1,3 +1,4 @@
+import { nativeSidebarItem, sidebarAction } from "./nav/NativeSidebar"
 import m, { Child, Children, Component, Vnode } from "mithril"
 import type { MaybeTranslation } from "./utils/LanguageViewModel"
 import { lang } from "./utils/LanguageViewModel"
@@ -29,10 +30,25 @@ export class SidebarSection implements Component<SidebarSectionAttrs> {
 				},
 			},
 			[
-				m(".folder-row.flex-space-between.plr-8.pt-8.button-height", [
-					m("small.b.align-self-center.text-ellipsis.plr-8", lang.getTranslationText(name).toLocaleUpperCase()),
-					button ?? null,
-				]),
+				m(
+					".folder-row.flex-space-between.plr-8.pt-8.button-height",
+					{
+						...nativeSidebarItem({
+							kind: "heading",
+							label: lang.getTranslationText(name).toLocaleUpperCase(),
+							accessory:
+								button && typeof button === "object" && !Array.isArray(button) && "attrs" in button && button.attrs?.click
+									? sidebarAction(
+											button.attrs.label,
+											button.attrs.icon,
+											button.attrs.click,
+											!["show_action", "hide_action"].includes(button.attrs.label),
+										)
+									: undefined,
+						}),
+					},
+					[m("small.b.align-self-center.text-ellipsis.plr-8", lang.getTranslationText(name).toLocaleUpperCase()), button ?? null],
+				),
 				content,
 			],
 		)

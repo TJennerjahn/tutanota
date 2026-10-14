@@ -1,3 +1,4 @@
+import { nativeSidebarItem, sidebarAction } from "../../../../ui/nav/NativeSidebar"
 import m, { Children, Component, Vnode } from "mithril"
 import type { NavButtonAttrs } from "../../../../ui/base/NavButton.js"
 import { isNavButtonSelected, NavButton } from "../../../../ui/base/NavButton.js"
@@ -36,6 +37,7 @@ export type MailSetRowAttrs = {
 
 export class MailSetRow implements Component<MailSetRowAttrs> {
 	private hovered: boolean = false
+	private readonly nativeNavigation = new NavButton()
 
 	view(vnode: Vnode<MailSetRowAttrs>): Children {
 		const { count, button, rightButton, expanded, indentationLevel, mailSet, hasChildren, editMode, onDragEnter, onDragLeave, getIconForMailSet } =
@@ -64,6 +66,26 @@ export class MailSetRow implements Component<MailSetRowAttrs> {
 		return m(
 			".folder-row.flex.flex-row.mlr-8.border-radius-4.state-bg",
 			{
+				...nativeSidebarItem({
+					label: lang.getTranslationText(button.label),
+					icon: iconAttrs.icon,
+					iconColor: iconAttrs.style?.fill,
+					selected: isNavButtonSelected(button),
+					badge: count,
+					indent: indentationLevel,
+					previousRows: vnode.attrs.numberOfPreviousRows,
+					lastSibling: vnode.attrs.isLastSibling,
+					selectedPath: vnode.attrs.onSelectedPath,
+					expanded,
+					disabled: button.disabled,
+					action: sidebarAction(button.label, undefined, (event, dom) => this.nativeNavigation.click(event, button, dom)),
+					leadingAction: hasChildren
+						? sidebarAction(expanded ? "hide_action" : "show_action", undefined, vnode.attrs.onExpanderClick, false)
+						: undefined,
+					contextAction: vnode.attrs.contextMenuButtonAttrs.length
+						? sidebarAction("more_label", Icons.More, (event) => contextDropdown(event, vnode.attrs.contextMenuButtonAttrs))
+						: undefined,
+				}),
 				style: {
 					background: isNavButtonSelected(button) ? theme.state_bg_hover : "",
 				},

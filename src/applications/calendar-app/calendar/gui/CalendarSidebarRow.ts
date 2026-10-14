@@ -1,3 +1,4 @@
+import { nativeSidebarItem, sidebarAction } from "../../../../ui/nav/NativeSidebar"
 import { TabIndex } from "../../../../platform-kit/app-env"
 import m, { Component, Vnode } from "mithril"
 import { isKeyPressed } from "../../../../ui/utils/KeyManager"
@@ -23,59 +24,74 @@ export type CalendarSidebarRowAttrs = Omit<CalendarInfoBase, "type"> & {
 export class CalendarSidebarRow implements Component<CalendarSidebarRowAttrs> {
 	view(vnode: Vnode<CalendarSidebarRowAttrs>) {
 		const { id, name, color, isHidden, toggleHiddenCalendar, rightIcon, actions } = vnode.attrs
-		return m(".folder-row.flex-start.plr-8", [
-			m(".flex.flex-grow.center-vertically.button-height", [
-				m(".calendar-checkbox", {
-					role: "checkbox",
-					title: name,
-					tabindex: TabIndex.Default,
-					"aria-checked": (!isHidden).toString(),
-					"aria-label": name,
-					onclick: () => toggleHiddenCalendar(id),
-					onkeydown: (e: KeyboardEvent) => {
-						if (isKeyPressed(e.key, Keys.SPACE, Keys.RETURN)) {
-							toggleHiddenCalendar(id)
-							e.preventDefault()
-						}
-					},
-					style: {
-						"border-color": `#${color}`,
-						background: isHidden ? "" : `#${color}`,
-						transition: "all 0.3s",
-						cursor: "pointer",
-						marginLeft: px(size.spacing_4),
-					},
+		return m(
+			".folder-row.flex-start.plr-8",
+			{
+				...nativeSidebarItem({
+					label: name,
+					checked: !isHidden,
+					iconColor: `#${color}`,
+					statusIcon: rightIcon?.icon,
+					statusLabel: rightIcon?.title,
+					bold: true,
+					action: sidebarAction({ text: name, testId: "calendar" }, undefined, () => toggleHiddenCalendar(id), false),
+					accessory: sidebarAction("more_label", Icons.More, createDropdown({ lazyButtons: () => actions })),
 				}),
-				m(
-					".pl-12.b.flex-grow.text-ellipsis",
-					{
-						style: {
-							width: 0,
+			},
+			[
+				m(".flex.flex-grow.center-vertically.button-height", [
+					m(".calendar-checkbox", {
+						role: "checkbox",
+						title: name,
+						tabindex: TabIndex.Default,
+						"aria-checked": (!isHidden).toString(),
+						"aria-label": name,
+						onclick: () => toggleHiddenCalendar(id),
+						onkeydown: (e: KeyboardEvent) => {
+							if (isKeyPressed(e.key, Keys.SPACE, Keys.RETURN)) {
+								toggleHiddenCalendar(id)
+								e.preventDefault()
+							}
 						},
-					},
-					name,
-				),
-			]),
-			rightIcon
-				? m(Icon, {
-						title: rightIcon.title,
-						icon: rightIcon.icon,
-						size: IconSize.PX24,
-						class: "pr-4",
 						style: {
-							fill: theme.on_surface_variant,
+							"border-color": `#${color}`,
+							background: isHidden ? "" : `#${color}`,
+							transition: "all 0.3s",
+							cursor: "pointer",
+							marginLeft: px(size.spacing_4),
 						},
-					})
-				: null,
-			m(IconButton, {
-				label: "more_label",
-				colors: ButtonColor.Nav,
-				icon: Icons.More,
-				size: ButtonSize.Compact,
-				click: createDropdown({
-					lazyButtons: () => actions,
+					}),
+					m(
+						".pl-12.b.flex-grow.text-ellipsis",
+						{
+							style: {
+								width: 0,
+							},
+						},
+						name,
+					),
+				]),
+				rightIcon
+					? m(Icon, {
+							title: rightIcon.title,
+							icon: rightIcon.icon,
+							size: IconSize.PX24,
+							class: "pr-4",
+							style: {
+								fill: theme.on_surface_variant,
+							},
+						})
+					: null,
+				m(IconButton, {
+					label: "more_label",
+					colors: ButtonColor.Nav,
+					icon: Icons.More,
+					size: ButtonSize.Compact,
+					click: createDropdown({
+						lazyButtons: () => actions,
+					}),
 				}),
-			}),
-		])
+			],
+		)
 	}
 }

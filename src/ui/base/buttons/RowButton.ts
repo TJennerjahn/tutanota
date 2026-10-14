@@ -1,3 +1,4 @@
+import { nativeSidebarItem, sidebarAction } from "../../nav/NativeSidebar"
 import m, { Component, Vnode } from "mithril"
 import { BaseButton } from "./BaseButton.js"
 import { AllIcons, Icon, IconSize } from "../Icon.js"
@@ -30,6 +31,12 @@ export class RowButton implements Component<RowButtonAttrs> {
 		const text = lang.getTranslationText(attrs.text ?? attrs.label)
 		const color = attrs.selected ? theme.primary : theme.on_surface
 		return m(BaseButton, {
+			...nativeSidebarItem({
+				label: text,
+				icon: attrs.icon === "none" ? undefined : attrs.icon,
+				selected: attrs.selected,
+				action: sidebarAction(attrs.label, undefined, attrs.onclick),
+			}),
 			label: attrs.label,
 			text: m(
 				".plr-8.text-ellipsis",

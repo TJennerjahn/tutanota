@@ -172,7 +172,7 @@ export class CalendarMonthView implements Component<CalendarMonthAttrs>, ClassCo
 					thisMonth.weekdays.map((wd) => m(".flex-grow", m(".calendar-day-indicator.b", wd))),
 				),
 				m(
-					".flex.col.rel.flex-grow.overflow-hidden",
+					".flex.col.rel.flex-grow.overflow-hidden.native-tab-bar-scroll",
 					{
 						class:
 							(!Styles.get().isUsingBottomNavigation() || (EnvProvider.get().isIOSApp() && ClientDetector.get().isCalendarApp())

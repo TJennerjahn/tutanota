@@ -1,3 +1,5 @@
+import { nativeSidebarItem, sidebarAction } from "../nav/NativeSidebar"
+import { lang } from "../utils/LanguageViewModel"
 import m, { Children, Component, Vnode } from "mithril"
 import type { MaybeTranslation } from "../utils/LanguageViewModel"
 import { AllIcons, Icon, IconSize } from "./Icon"
@@ -11,6 +13,7 @@ EnvProvider.assertMainOrNode()
 
 export interface IconButtonAttrs {
 	icon: AllIcons
+	sidebarBadge?: number
 	label: MaybeTranslation
 	click: ClickHandler
 	colors?: ButtonColor
@@ -25,6 +28,14 @@ export interface IconButtonAttrs {
 export class IconButton implements Component<IconButtonAttrs> {
 	view({ attrs }: Vnode<IconButtonAttrs>): Children {
 		return m(BaseButton, {
+			...nativeSidebarItem({
+				kind: "control",
+				label: lang.getTranslationText(attrs.label),
+				icon: attrs.icon,
+				disabled: attrs.hidden || attrs.disabled,
+				badge: attrs.sidebarBadge,
+				action: sidebarAction(attrs.label, attrs.icon, attrs.click),
+			}),
 			label: attrs.label,
 			icon: m(Icon, {
 				icon: attrs.icon,

@@ -1,3 +1,4 @@
+import { getNativeSidebar } from "./NativeSidebar"
 import m, { Children, Component } from "mithril"
 import { ColumnType, ViewColumn } from "../base/ViewColumn.js"
 import { px, size } from "../size.js"
@@ -64,13 +65,27 @@ export class ViewSlider implements Component<ViewSliderAttrs> {
 
 		this.windowFacade.addResizeListener(this.resizeListener)
 		this.windowFacade.addHistoryEventListener(this.handleHistoryEvent)
+		this.updateNativeSidebar()
 	}
 
 	/** Removes the registered event listeners as soon as this component is unloaded (invoked by mithril)*/
 	onremove: () => void = () => {
+		getNativeSidebar()?.remove(this)
 		this.windowFacade.removeResizeListener(this.resizeListener)
 		this.windowFacade.removeHistoryEventListener(this.handleHistoryEvent)
 	}
+	onupdate = () => this.updateNativeSidebar()
+
+	private updateNativeSidebar() {
+		const native = getNativeSidebar()
+		if (!native) return
+		const first = this.viewColumns[0]
+		const root = first.domColumn?.querySelector<HTMLElement>(".native-sidebar-source")
+		if (this.enableDrawer && first.columnType === ColumnType.Foreground && !first.isVisible && root) {
+			native.update(this, root, this.focusedColumn === this.mainColumn)
+		} else native.remove(this)
+	}
+
 	private getSideColDom: () => HTMLElement | null = () => this.viewColumns[0].domColumn
 
 	constructor(
@@ -343,6 +358,10 @@ export class ViewSlider implements Component<ViewSliderAttrs> {
 	}
 
 	async focus(viewColumn: ViewColumn): Promise<unknown> {
+		if (viewColumn === this.viewColumns[0] && viewColumn.columnType === ColumnType.Foreground && !viewColumn.isVisible) {
+			this.updateNativeSidebar()
+			if (getNativeSidebar()?.open(this)) return
+		}
 		try {
 			await this.busy
 			if (this.focusedColumn === viewColumn) return
@@ -560,6 +579,8 @@ export class ViewSlider implements Component<ViewSliderAttrs> {
 
 		const listeners = {
 			touchstart: (event: any) => {
+				// UIKit owns drawer drags; retain web gestures for navigating back from details.
+				if (getNativeSidebar()?.owns(this) && this.focusedColumn === this.mainColumn) return
 				if (lastGestureInfo) {
 					// Already detecting a gesture, ignore second one
 					return
