@@ -3,6 +3,7 @@
 tutanota.xcodeproj
 calendar.xcodeproj
 drive.xcodeproj
+TutaPersonal.xcodeproj
 
 Sqlcipher/generated/*
 

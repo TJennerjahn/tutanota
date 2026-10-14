@@ -20,6 +20,16 @@ class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UISc
 
 	private var keyboardSize = 0
 	private var isDarkTheme = false
+	private weak var nativeTabBar: (any NativeTabBarHosting)?
+
+	func makeRootViewController() -> UIViewController {
+		if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone {
+			let controller = NativeTabBarController(content: self, webView: webView)
+			nativeTabBar = controller
+			return controller
+		}
+		return self
+	}
 
 	init(
 		crypto: TutanotaSharedFramework.IosNativeCryptoFacade,
@@ -184,6 +194,7 @@ class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UISc
 
 	private func onAnyKeyboardSizeChange(newHeight: CGFloat) {
 		self.keyboardSize = Int(newHeight)
+		self.nativeTabBar?.setKeyboardVisible(newHeight > 0)
 		Task { try await MobileFacadeSendDispatcher(transport: self.bridge).keyboardSizeChanged(self.keyboardSize) }
 	}
 
@@ -220,6 +231,7 @@ class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UISc
 	}
 
 	private func _loadMainPage(params: [String: String]) {
+		self.nativeTabBar?.reset()
 		let fileUrl = self.getAssetUrl()
 
 		var mutableParams = params
@@ -267,6 +279,7 @@ class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UISc
 		let contentBg = UIColor(hex: contentBgString)!
 		self.isDarkTheme = !contentBg.isLight()
 		self.view.backgroundColor = contentBg
+		self.nativeTabBar?.applyTheme(theme)
 		self.setNeedsStatusBarAppearanceUpdate()
 	}
 

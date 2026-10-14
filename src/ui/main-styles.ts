@@ -1789,6 +1789,21 @@ export class MainStyles {
 					"padding-bottom": "var(--safe-area-inset-bottom)",
 					"z-index": 2,
 				},
+				// Native tabs float over the full-height web surface. Inset content inside that
+				// surface instead of leaving a differently colored strip outside the columns.
+				".view-columns:has(+ .native-tab-bar-anchor)": {
+					"--native-tab-bar-inset": "var(--native-tab-bar-height, calc(50px + var(--safe-area-inset-bottom)))",
+				},
+				".list-column": {
+					"padding-bottom": "var(--native-tab-bar-inset, 0px)",
+				},
+				".list-column:has(.list-container)": {
+					"padding-bottom": "0px",
+				},
+				".list-container": {
+					"padding-bottom": "var(--native-tab-bar-inset, 0px)",
+					"scroll-padding-bottom": "var(--native-tab-bar-inset, 0px)",
+				},
 				".notification-overlay-content": {
 					"margin-left": px(size.spacing_16),
 					"margin-right": px(size.spacing_16),

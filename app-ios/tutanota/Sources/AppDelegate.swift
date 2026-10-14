@@ -54,8 +54,6 @@ public let MAILTO_SCHEME = "mailto"
 			httpClient: httpClient,
 			dateProvider: dateProvider
 		)
-		self.window = UIWindow(frame: UIScreen.main.bounds)
-
 		let credentialsDb = try! CredentialsDatabase(dbPath: credentialsDatabasePath().absoluteString)
 		let credentialsEncryption = IosNativeCredentialsFacade(
 			keychainEncryption: keychainEncryption,
@@ -78,11 +76,15 @@ public let MAILTO_SCHEME = "mailto"
 			urlSession: self.urlSession,
 			tempFs: tempFs,
 		)
-		self.window!.rootViewController = viewController
-
 		UNUserNotificationCenter.current().delegate = self
+	}
 
-		window!.makeKeyAndVisible()
+	func connectWindow(to scene: UIWindowScene) -> UIWindow {
+		let window = UIWindow(windowScene: scene)
+		window.rootViewController = self.viewController.makeRootViewController()
+		self.window = window
+		window.makeKeyAndVisible()
+		return window
 	}
 
 	func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -229,10 +231,10 @@ public let MAILTO_SCHEME = "mailto"
 		}
 	}
 
-	func applicationDidEnterBackground(_ application: UIApplication) { self.viewController.onApplicationDidEnterBackground() }
+	func applicationDidEnterBackground(_ application: UIApplication) { self.viewController?.onApplicationDidEnterBackground() }
 
 	func applicationWillTerminate(_ application: UIApplication) {
-		self.viewController.onApplicationWillTerminate()
+		self.viewController?.onApplicationWillTerminate()
 		do { try FileUtils.deleteSharedStorage() } catch { TUTSLog("failed to delete shared storage on shutdown: \(error)") }
 	}
 

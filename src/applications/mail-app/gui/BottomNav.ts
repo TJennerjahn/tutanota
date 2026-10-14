@@ -1,11 +1,14 @@
-import m, { Children, Component, Vnode } from "mithril"
+import m, { Children, Component, Vnode, VnodeDOM } from "mithril"
 import { NavButton } from "../../../ui/base/NavButton.js"
 import { font_size } from "../../../ui/size"
-import { CALENDAR_PREFIX, CONTACTS_PREFIX, DRIVE_PREFIX, MAIL_PREFIX, SEARCH_PREFIX } from "../../../ui/utils/RouteChange"
+import { CALENDAR_PREFIX, CONTACTS_PREFIX, DRIVE_PREFIX, MAIL_PREFIX, SEARCH_PREFIX, throttleRoute } from "../../../ui/utils/RouteChange"
 import { FeatureType } from "../../../platform-kit/app-env"
 import { locator } from "../../common/api/main/CommonLocator.js"
 import { isDriveEnabled } from "../../common/misc/DriveUtils"
 import { Icons } from "../../../ui/base/icons/Icons"
+import { getNativeTabBar, NativeTab } from "./NativeTabBar"
+import { lang } from "../../../ui/utils/LanguageViewModel"
+import { modal } from "../../../ui/base/Modal"
 
 type Attrs = void
 const fontSize = font_size.small
@@ -26,7 +29,51 @@ function getHrefForSearch(): string {
 }
 
 export class BottomNav implements Component<Attrs> {
+	private readonly nativeTabBar = getNativeTabBar()
+	private readonly routeTo = throttleRoute()
+
+	oncreate(vnode: VnodeDOM<Attrs>) {
+		this.updateNativeBar(vnode)
+	}
+
+	onupdate(vnode: VnodeDOM<Attrs>) {
+		this.updateNativeBar(vnode)
+	}
+
+	onremove() {
+		this.nativeTabBar?.remove(this)
+	}
+
+	private updateNativeBar(vnode: VnodeDOM<Attrs>) {
+		if (!this.nativeTabBar) return
+		const internal = locator.logins.isInternalUserLoggedIn()
+		const tabs: NativeTab[] = [{ id: "mail", title: lang.get("emails_label") }]
+		if (internal && !locator.logins.isEnabled(FeatureType.DisableContacts)) tabs.push({ id: "contacts", title: lang.get("contacts_label") })
+		if (internal && !locator.logins.isEnabled(FeatureType.DisableCalendar)) tabs.push({ id: "calendar", title: lang.get("calendar_label") })
+		if (isDriveEnabled(locator.logins)) tabs.push({ id: "drive", title: lang.get("driveView_action") })
+		if (internal) tabs.push({ id: "search", title: lang.get("search_label") })
+		const routes: Record<string, string> = {
+			mail: MAIL_PREFIX,
+			contacts: CONTACTS_PREFIX,
+			calendar: CALENDAR_PREFIX,
+			drive: DRIVE_PREFIX,
+			search: SEARCH_PREFIX,
+		}
+		const selected = tabs.find((tab) => m.route.get().startsWith(routes[tab.id]))?.id ?? null
+		// Native controls must not sit above a web dialog or the folder/settings drawer.
+		const visible = !modal.visible && modal.components.length === 0 && !(vnode.dom as HTMLElement).closest("[inert]")
+		this.nativeTabBar.update(this, { visible, tabs, selected }, (id) => {
+			this.routeTo(id === "search" ? getHrefForSearch() : routes[id])
+		})
+	}
+
 	view(vnode: Vnode<Attrs>): Children {
+		if (this.nativeTabBar) {
+			return m(".native-tab-bar-anchor", {
+				"aria-hidden": "true",
+				hidden: true,
+			})
+		}
 		// Using bottom-nav class too to match it inside media queries like @print, otherwise it's not matched
 		return m("nav.bottom-nav.flex.items-center.z1.gap-4.plr-4", [
 			m(NavButton, {

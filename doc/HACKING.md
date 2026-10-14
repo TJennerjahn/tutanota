@@ -178,6 +178,152 @@ After that you can open `app-ios/tuta.xcworkspace` in XCode and build the mail a
 
 For building calendar app run `node make prod -a calenar` instead.
 
+### Running the mail app on an iOS simulator against production
+
+The web build selects the server. Use `node make prod` to bundle the production
+endpoint (`https://app.tuta.com`), and the `tuta prod` scheme with the
+`Debug Production` configuration for a debuggable native app.
+
+In addition to Xcode and XcodeGen, install the Node version in `.nvmrc`, Rust,
+and Emscripten 3.1.59 (see [BUILDING.md](./BUILDING.md)). Initialize dependencies
+with `npm ci`; its postinstall step also checks out the pinned Git submodules.
+The Rust targets needed on an Apple Silicon Mac are:
+
+```bash
+rustup target add wasm32-unknown-unknown aarch64-apple-ios-sim x86_64-apple-darwin
+```
+
+The Intel macOS target is also needed because the web development build compiles
+both macOS architectures of the mimimi Node module.
+
+Make sure `emcc` is on `PATH` (source your `emsdk_env.sh`), then build from the
+repository root. If using nvm, run `nvm use` after sourcing the Emscripten
+environment so its bundled Node does not override the repository's version:
+
+```bash
+node make prod
+mkdir -p build-calendar-app build-drive-app
+npm run ios:generate-project
+xcrun simctl list devices available
+```
+
+Set `TUTA_SIMULATOR_UDID` to an available iPhone simulator from that list:
+
+```bash
+export TUTA_SIMULATOR_UDID='<simulator UUID>'
+xcodebuild -workspace app-ios/tuta.xcworkspace \
+  -scheme 'tuta prod' -configuration 'Debug Production' \
+  -destination "platform=iOS Simulator,id=$TUTA_SIMULATOR_UDID" \
+  -derivedDataPath DerivedData -jobs 3 -skipMacroValidation \
+  CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGNING_ALLOWED=YES build
+xcrun simctl boot "$TUTA_SIMULATOR_UDID" # omit if already booted
+xcrun simctl bootstatus "$TUTA_SIMULATOR_UDID" -b
+xcrun simctl install "$TUTA_SIMULATOR_UDID" \
+  'DerivedData/Build/Products/Debug Production-iphonesimulator/Tuta Mail.app'
+bash app-ios/buildScripts/smoke-mail-simulator.sh "$TUTA_SIMULATOR_UDID"
+```
+
+`-skipMacroValidation` allows the project's pinned Mockable macro to run in a
+command-line build. Alternatively, approve that macro in Xcode first and omit
+the flag. Ad hoc signing preserves the simulator app's entitlements without
+requiring Tuta's Apple signing team. A
+physical-device build requires separate signing and provisioning, including the
+app and extension entitlements.
+
+View the simulator in Xcode's Device Hub on Xcode 27, or Simulator on earlier
+Xcode versions. After TypeScript changes, repeat `node make prod` before the
+native build so the bundled resources are refreshed. Serialize iOS builds:
+the Rust SDK and tokenizer build scripts share generated output paths.
+
+The smoke check catches immediate startup exits, including the iOS 27 failure
+when an app has not adopted the scene lifecycle. It leaves the app running and
+writes stdout/stderr to `artifacts/ios-development/`. Also inspect the login
+screen and open the signup plan selector to verify production API access
+without creating an account. Check returning from the Home screen and both a
+cold and warm `tutanota://signup` deep link when changing lifecycle code.
+
+### Running a personal fork on a physical iPhone
+
+Use a unique personal bundle ID and your own Apple development team so the
+fork can coexist with the official app and keep separate credentials/storage.
+After the production web build and normal project generation above, run:
+
+```bash
+python3 app-ios/buildScripts/generate-personal-mail-project.py \
+  --team '<your ten-character team ID>' \
+  --bundle-id '<your unique reverse-DNS bundle ID>'
+rustup target add aarch64-apple-ios
+xcrun devicectl list devices
+export TUTA_IPHONE_UDID='<connected iPhone UDID>'
+export TUTA_DEVELOPMENT_TEAM='<your ten-character team ID>'
+export TUTA_BUNDLE_ID='<the same personal bundle ID>'
+CARGO_BUILD_JOBS=2 xcodebuild \
+  -workspace native-cache/ios-personal/TutaPersonal.xcworkspace \
+  -scheme 'tuta prod' -configuration 'Debug Production' \
+  -destination "platform=iOS,id=$TUTA_IPHONE_UDID" \
+  -derivedDataPath DerivedData -jobs 3 -skipMacroValidation \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+  DEVELOPMENT_TEAM="$TUTA_DEVELOPMENT_TEAM" \
+  CODE_SIGN_IDENTITY='Apple Development' CODE_SIGN_STYLE=Automatic build
+codesign --verify --deep --strict \
+  'DerivedData/Build/Products/Debug Production-iphoneos/Tuta Fork.app'
+xcrun devicectl device install app --device "$TUTA_IPHONE_UDID" \
+  'DerivedData/Build/Products/Debug Production-iphoneos/Tuta Fork.app'
+xcrun devicectl device process launch --device "$TUTA_IPHONE_UDID" "$TUTA_BUNDLE_ID"
+```
+
+The phone must be paired, unlocked, and have Developer Mode enabled. Xcode must
+be signed in to a developer account that supports App Groups. The generator
+creates `TutaPersonal.xcodeproj` and a workspace under `native-cache/ios-personal/`;
+these generated files are ignored by Git. Use only `Debug Production` for this
+personal project. Re-run the generator after changing the main project spec.
+The app is named **Tuta Fork**; the original projects and signing files remain
+available for standard builds.
+
+The personal app and its extensions share only the fork's App Group and
+keychain namespace. This build omits the restricted default-mail-client
+entitlement, iCloud entitlements, and access to the official Calendar/Drive
+App Groups. Production login uses the bundled production web configuration;
+push delivery and App Store purchases need separate qualification for the
+personal bundle ID. Confirm the visible login screen and a stable process
+after installation; a successful build or installation alone is insufficient.
+
+In Device Hub, leave **Device > Keyboard > Simulate Hardware Keyboard** disabled
+when testing the iPhone's on-screen keyboard. The preview can obscure secure
+password input; verify that keyboard directly on the phone.
+
+### Native iPhone tab bar experiment
+
+The mail shell uses a system `UITabBarController` on iPhones running iOS 26 or
+newer. Emails, Contacts, Calendar (and Drive when enabled) use native tabs;
+contextual Search uses the trailing system Search tab. The existing single web
+app still owns screen content, routes, account feature flags, and search scope.
+Older iOS versions, iPads, Android, and browsers retain the web navigation bar.
+
+`NativeTabBarController.swift` keeps the web controller permanently full-screen
+beneath a transparent UIKit tab controller. UIKit accepts and animates a tab tap
+immediately; its delegate then sends a tab identifier to the web router. Web
+acknowledgements do not reselect the same tab or reparent the web controller.
+`BottomNav.ts` sends localized tabs, selection, and visibility through
+`NativeTabBar.ts`. The coordinator coalesces the old route's removal and the new
+route's mount across the render boundary, avoiding a hide/show flash.
+The web marker takes no layout space: column backgrounds extend behind the glass,
+while content inside the columns uses the measured native bar inset. Removing the
+marker for mail details or multiselect hides the native bar and preserves the web action toolbar.
+Dialogs, drawers, and the keyboard also hide native controls so they cannot
+overlap the active web UI. Native scroll-to-minimize is disabled because scrolling
+is owned by the web panels.
+
+After changes, rebuild the production web assets and signed iPhone app using the
+commands above. Run `npm test -- -f NativeTabBar` with Emscripten on `PATH`.
+On the phone, verify switching between each available tab, Search from Contacts
+and Calendar, a mail detail and its action toolbar, multiselect, a drawer/dialog,
+and returning to the app from the Home screen. Also switch tabs repeatedly and
+rapidly: the selection indicator must move directly to the tapped tab without
+reversing or disappearing. Check the background behind the bar and the last
+scrollable row's accessibility. Signup and StoreKit provisioning
+for a personal bundle ID remain outside this experiment.
+
 ### Tests
 
 To run sdk and node mimimi test:
